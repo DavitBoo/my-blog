@@ -1,115 +1,63 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { format } from 'date-fns';
+import { es } from 'date-fns/locale';
 import { IoClose } from 'react-icons/io5';
-import {
-  IoBook,
-  IoGlobe,
-  IoMusicalNotes,
-  IoCode,
-  IoFitness,
-  IoPlay,
-  IoFlask,
-} from 'react-icons/io5';
-import { FaMountain } from 'react-icons/fa';
-import { FiExternalLink } from 'react-icons/fi';
-
-interface NowData {
-  reading: {
-    title: string;
-    author: string;
-    progress: number;
-    cover: string;
-  };
-  language: {
-    name: string;
-    level: string;
-    platform: string;
-  };
-  music: {
-    song: string;
-    artist: string;
-    youtubeUrl: string;
-    spotifyUrl?: string;
-  };
-  project: {
-    name: string;
-    description: string;
-    skills: string[];
-    progress: number;
-  };
-  learning: {
-    technologies: string[];
-    currentFocus: string;
-  };
-  fitness: {
-    focus: string[];
-  };
-  hiking: {
-    lastMountain: string;
-    elevation: string;
-    date: string;
-    location: string;
-  };
-  experiments: {
-    // 👈 agregado
-    focus: string;
-    current: string[];
-    recent: string;
-  };
-}
-
-const nowData: NowData = {
-  reading: {
-    title: 'Crimen y castigo',
-    author: 'Fiódor Dostoievski',
-    progress: 33,
-    cover: 'https://imagessl3.casadellibro.com/a/l/s7/63/9788491050063.webp',
-  },
-  language: {
-    name: 'Portugués',
-    level: 'B2',
-    platform: 'Duolingo, Anki, canales de Youtube, charlas TEDx, leyendo La Rupública de Platón',
-  },
-  music: {
-    song: 'Never learn',
-    artist: 'The Devil Makes Three',
-    youtubeUrl: 'https://www.youtube.com/watch?v=LBbtoB9UPxI',
-  },
-  project: {
-    name: '2 Telecasters',
-    description:
-      'Hace menos de dos meses he empezado dos telecasters, proyecto sencillito, veremos',
-    skills: ['Paciencia', 'Electrónica', 'Carpintería', 'Acabados'],
-    progress: 25,
-  },
-  learning: {
-    technologies: [''],
-    currentFocus: '',
-  },
-  fitness: {
-    focus: ['Lesionado.'],
-  },
-  hiking: {
-    lastMountain: 'Udalaitz',
-    elevation: '1.120 m',
-    date: '30 Ago 2025',
-    location: 'País Vasco',
-  },
-  experiments: {
-    // 👈 agregado
-    focus: 'Con mi dinero y dónde meterlo. Tengo planeado hacerme un curso de barista, siempre me ha gustado el café.',
-    current: [],
-    recent: '',
-  },
-};
+import { fetchNow, type INow } from '../utils/ahoraApi';
+import NowCards from './NowCards';
 
 interface NowModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
 
+const NowContent = ({ now, failed }: { now: INow | null; failed: boolean }) => {
+  if (!now) {
+    return <p role="status">{failed ? 'No se pudo cargar. Inténtalo más tarde.' : 'Cargando…'}</p>;
+  }
+
+  const updated =
+    now.updatedAt && format(new Date(now.updatedAt), "d 'de' MMMM 'de' yyyy", { locale: es });
+
+  return (
+    <>
+      <NowCards data={now.datos} />
+      <div className="now-modal-footer">
+        <p className="now-modal-footer-text">
+          Esta información se actualiza un poco aleatoriamente, así que tampoco te fíes...
+        </p>
+        {updated && <p className="now-modal-footer-date">La última vez fue: {updated}</p>}
+      </div>
+    </>
+  );
+};
+
+// Se pide cada vez que se abre; si falla, se mantiene lo último que se cargó
+const useNow = (isOpen: boolean) => {
+  const [now, setNow] = useState<INow | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    setFailed(false);
+    fetchNow().then((result) => {
+      if (!active) return;
+      if (result) setNow(result);
+      else setFailed(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
+
+  return { now, failed };
+};
+
 export function NowModal({ isOpen, onClose }: NowModalProps) {
+  const { now, failed } = useNow(isOpen);
+
   useEffect(() => {
     if (isOpen) {
       document.body.style.overflow = 'hidden';
@@ -161,177 +109,7 @@ export function NowModal({ isOpen, onClose }: NowModalProps) {
 
         {/* Content */}
         <div className="now-modal-content">
-          <div className="now-modal-grid">
-            {/* Reading */}
-            <div className="now-modal-card">
-              <div className="now-modal-card-header">
-                <IoBook className="now-modal-icon" />
-                <h3 className="now-modal-card-title">Leyendo</h3>
-              </div>
-              <div className="now-modal-reading-content">
-                <img
-                  src={nowData.reading.cover || '/placeholder.svg'}
-                  alt={nowData.reading.title}
-                  className="now-modal-book-cover"
-                />
-                <div className="now-modal-reading-info">
-                  <p className="now-modal-book-title">{nowData.reading.title}</p>
-                  <p className="now-modal-book-author">{nowData.reading.author}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Language */}
-            <div className="now-modal-card">
-              <div className="now-modal-card-header">
-                <IoGlobe className="now-modal-icon" />
-                <h3 className="now-modal-card-title">Idioma</h3>
-              </div>
-              <div className="now-modal-language-content">
-                <div>
-                  <p className="now-modal-language-name">{nowData.language.name}</p>
-                  <p className="now-modal-language-level">Nivel {nowData.language.level} ?</p>
-                  <p className="now-modal-language-platform">{nowData.language.platform}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Music */}
-            <div className="now-modal-card">
-              <div className="now-modal-card-header">
-                <IoMusicalNotes className="now-modal-icon" />
-                <h3 className="now-modal-card-title">Escuchando</h3>
-              </div>
-              <div>
-                <p className="now-modal-song-title">{nowData.music.song}</p>
-                <p className="now-modal-song-artist">{nowData.music.artist}</p>
-                <a
-                  href={nowData.music.youtubeUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="now-modal-music-link"
-                >
-                  <IoPlay size={12} />
-                  Ver en YouTube
-                  <FiExternalLink size={10} />
-                </a>
-              </div>
-            </div>
-
-            {/* Project */}
-            <div className="now-modal-card now-modal-project-card">
-              <div className="now-modal-card-header">
-                <IoCode className="now-modal-icon" />
-                <h3 className="now-modal-card-title">Proyecto Actual</h3>
-              </div>
-              <div>
-                <p className="now-modal-project-name">{nowData.project.name}</p>
-                <p className="now-modal-project-description">{nowData.project.description}</p>
-                <div className="now-modal-tech-tags">
-                  {nowData.project.skills.map((skill, index) => (
-                    <span key={index} className="now-modal-tech-tag">
-                      {skill}
-                    </span>
-                  ))}
-                </div>
-                <div className="now-modal-progress-container">
-                  <div className="now-modal-progress-track">
-                    <div
-                      className="now-modal-progress-bar"
-                      style={{ width: `${nowData.project.progress}%` }}
-                    />
-                  </div>
-                  <p className="now-modal-progress-text">{nowData.project.progress}% completado</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Learning */}
-            <div className="now-modal-card">
-              <div className="now-modal-card-header">
-                <IoCode className="now-modal-icon" />
-                <h3 className="now-modal-card-title">Aprendiendo</h3>
-              </div>
-              <div>
-                <p className="now-modal-learning-focus">{nowData.learning.currentFocus}</p>
-                <div className="now-modal-learning-tags">
-                  {nowData.learning.technologies.map((tech, index) => (
-                    <span key={index} className="now-modal-learning-tag">
-                      {tech}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Fitness */}
-            <div className="now-modal-card now-modal-card-fitness">
-              <div className="now-modal-card-header">
-                <IoFitness className="now-modal-icon" />
-                <h3 className="now-modal-card-title">Calistenia</h3>
-              </div>
-              <div>
-                <div className="now-modal-fitness-focus">
-                  <p className="now-modal-fitness-focus-label">Enfoque actual:</p>
-                  <div className="now-modal-fitness-tags">
-                    {nowData.fitness.focus.map((exercise, index) => (
-                      <span key={index} className="now-modal-fitness-tag">
-                        {exercise}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Hiking */}
-            <div className="now-modal-card now-modal-card-hikking">
-              <div className="now-modal-card-header">
-                <FaMountain className="now-modal-icon" />
-                <h3 className="now-modal-card-title">Último Monte</h3>
-              </div>
-              <div>
-                <p className="now-modal-mountain-name">{nowData.hiking.lastMountain}</p>
-                <p className="now-modal-mountain-location">{nowData.hiking.location}</p>
-                <div className="now-modal-mountain-details">
-                  <span>{nowData.hiking.elevation}</span>
-                  <span>{nowData.hiking.date}</span>
-                </div>
-              </div>
-            </div>
-            {/* Experiments */}
-            <div className="now-modal-card">
-              <div className="now-modal-card-header">
-                <IoFlask className="now-modal-icon" />
-                <h3 className="now-modal-card-title">Experimentos</h3>
-              </div>
-              <div>
-                <p className="now-modal-experiments-focus">{nowData.experiments.focus}</p>
-                <div className="now-modal-experiments-section">
-                  <p className="now-modal-experiments-label">Actual:</p>
-                  <div className="now-modal-experiments-tags">
-                    {nowData.experiments.current.map((experiment, index) => (
-                      <span key={index} className="now-modal-experiment-tag">
-                        {experiment}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-                <div className="now-modal-experiments-recent">
-                  <p className="now-modal-experiments-recent-label">Reciente:</p>
-                  <p className="now-modal-experiments-recent-text">{nowData.experiments.recent}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Footer */}
-          <div className="now-modal-footer">
-            <p className="now-modal-footer-text">
-              Esta información se actualiza un poco aleatoriamente, así que tampoco te fíes...
-            </p>
-            <p className="now-modal-footer-date">La última vez fue: 19 de abril de 2026</p>
-          </div>
+          <NowContent now={now} failed={failed} />
         </div>
       </div>
     </div>
