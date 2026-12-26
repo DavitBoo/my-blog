@@ -11,9 +11,11 @@ import {
   VidaItem,
   VidaLibrosPreview,
 } from '../utils/vidaApi';
-import { VidaEngine, VidaHoverInfo } from './vidaEngine';
+import { VidaAvisoBarco, VidaEngine, VidaHoverInfo } from './vidaEngine';
 import { AMBITOS, fmtRango, humaniza } from './vidaFormat';
 import { useSiteTheme } from './useSiteTheme';
+import VidaAyuda from './VidaAyuda';
+import VidaEstado from './VidaEstado';
 import VidaTooltip from './VidaTooltip';
 import VidaDetailPanel, { VidaDetalle } from './VidaDetailPanel';
 import VidaLecturasPanel from './VidaLecturasPanel';
@@ -85,6 +87,8 @@ const VidaScene = ({ onVerLista, enfocarAlMontar = false }: VidaSceneProps) => {
   const [showLecturas, setShowLecturas] = useState(false);
   const [hover, setHover] = useState<VidaHoverInfo | null>(null);
   const [foco, setFoco] = useState<VidaHoverInfo | null>(null);
+  const [navegando, setNavegando] = useState(false);
+  const [aviso, setAviso] = useState<VidaAvisoBarco | null>(null);
   const [nDesc, setNDesc] = useState(0);
   const [totalIslas, setTotalIslas] = useState(0);
   const [ancho, setAncho] = useState(typeof window === 'undefined' ? 1200 : window.innerWidth);
@@ -161,6 +165,8 @@ const VidaScene = ({ onVerLista, enfocarAlMontar = false }: VidaSceneProps) => {
           setNDesc(n);
           setTotalIslas(total);
         },
+        onNavegarChange: setNavegando,
+        onAvisoBarco: setAviso,
       },
     );
     engineRef.current = engine;
@@ -203,6 +209,11 @@ const VidaScene = ({ onVerLista, enfocarAlMontar = false }: VidaSceneProps) => {
   const irA = (slug: string) => engineRef.current?.seleccionarItem(slug);
   const reiniciarNiebla = () => engineRef.current?.reiniciarNiebla();
 
+  const alternarBarco = () => {
+    engineRef.current?.setNavegando(!navegando);
+    canvasRef.current?.focus({ preventScroll: true });
+  };
+
   const verMini = !(panelAbierto && ancho < 980);
   const detalle = sel ? buildDetalle(sel, itemMap, catMap) : null;
 
@@ -221,6 +232,9 @@ const VidaScene = ({ onVerLista, enfocarAlMontar = false }: VidaSceneProps) => {
   return (
     <div className={styles.root}>
       <div className={styles.topActions}>
+        <button onClick={alternarBarco} className={`${styles.backLink} ${styles.botonBarco}`}>
+          {navegando ? 'Bajar del barco' : '⛵ Subir al barco'}
+        </button>
         <button onClick={onVerLista} className={styles.backLink}>
           Ver como lista
         </button>
@@ -234,7 +248,7 @@ const VidaScene = ({ onVerLista, enfocarAlMontar = false }: VidaSceneProps) => {
         className={styles.canvas}
         tabIndex={0}
         role="application"
-        aria-label="Archipiélago de siete islas. Flechas para navegar, más y menos para acercar, N y P para cambiar de estructura, Enter para abrirla. También puedes verlo como lista."
+        aria-label="Archipiélago de siete islas. Flechas para navegar, más y menos para acercar, N y P para cambiar de estructura, Enter para abrirla, B para subir o bajar del barco. También puedes verlo como lista."
       />
 
       <div className={styles.overlay}>
@@ -244,13 +258,7 @@ const VidaScene = ({ onVerLista, enfocarAlMontar = false }: VidaSceneProps) => {
           <div className={styles.subtitle}>
             Cada isla es una categoría, no un año. Arrastra el mar para descubrirlas.
           </div>
-          <div className={styles.hints}>
-            <div>Arrastra el mar para navegar · rueda o pinza para acercar</div>
-            <div>Haz clic en una estructura para abrir su ficha</div>
-            <div className={styles.hintTeclado}>
-              Con teclado: flechas, + y −, N y P para cambiar de estructura, Enter para abrir
-            </div>
-          </div>
+          <VidaAyuda navegando={navegando} />
         </div>
 
         {verMini && (
@@ -276,16 +284,7 @@ const VidaScene = ({ onVerLista, enfocarAlMontar = false }: VidaSceneProps) => {
 
         <VidaTooltip tipRef={tipRef} hover={hover} />
 
-        <div role="status" className={foco && !panelAbierto ? styles.focoEstado : styles.srOnly}>
-          {foco && !panelAbierto && (
-            <>
-              <span className={styles.tooltipEyebrow}>{foco.categoria}</span>
-              <span className={styles.tooltipTitle}>{foco.titulo}</span>
-              <span className={styles.tooltipResumen}>{foco.resumen}</span>
-              <span className={styles.focoAyuda}>Enter para abrir</span>
-            </>
-          )}
-        </div>
+        <VidaEstado foco={foco} aviso={navegando ? aviso : null} oculto={panelAbierto} />
 
         {detalle && (
           <VidaDetailPanel sel={detalle} onClose={cerrarDetalle} onIrA={irA} closeRef={closeRef} />

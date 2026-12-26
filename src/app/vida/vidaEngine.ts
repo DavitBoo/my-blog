@@ -6,17 +6,43 @@
 import * as THREE from 'three';
 import { VidaCategoria, VidaItem, VidaLibroDestacado } from '../utils/vidaApi';
 import { PAL, COL, Tema } from './vidaFormat';
+import { PosicionBarco, VidaBarco } from './vidaBarco';
 import { REDUCED_MOTION_QUERY } from '../hooks/usePrefersReducedMotion';
 
 const MAPA = { x0: -270, x1: 270, z0: -200, z1: 260 };
 const N = 52;
 const K_NIEBLA = 'vida:niebla:v1';
 const K_ISLAS = 'vida:islas:v1';
+const K_BARCO = 'vida:barco:v1';
+
+// Espacio que ocupa una isla para el barco: hasta la espuma de la orilla
+const radioOrilla = (R: number) => R * 1.14 + 2;
+const CERCA_DE_ISLA = 14;
+const AVISO_NUEVA_S = 4;
+const DIST_NAVEGANDO = 170;
+
+// Dirección en pantalla de cada tecla: [derecha, arriba]
+const TECLAS_BARCO: Record<string, [number, number]> = {
+  arrowleft: [-1, 0],
+  arrowright: [1, 0],
+  arrowup: [0, 1],
+  arrowdown: [0, -1],
+  a: [-1, 0],
+  d: [1, 0],
+  w: [0, 1],
+  s: [0, -1],
+};
 
 export interface VidaHoverInfo {
   titulo: string;
   resumen: string;
   categoria: string;
+}
+
+// Isla que el barco acaba de descubrir o que tiene al lado
+export interface VidaAvisoBarco {
+  isla: string;
+  nueva: boolean;
 }
 
 export interface VidaEngineCallbacks {
@@ -26,6 +52,8 @@ export interface VidaEngineCallbacks {
   onSelectItem: (item: VidaItem | null) => void;
   onSelectPortal: () => void;
   onDiscoveryChange: (descubiertas: number, total: number) => void;
+  onNavegarChange: (navegando: boolean) => void;
+  onAvisoBarco: (aviso: VidaAvisoBarco | null) => void;
 }
 
 type Edificio = {
@@ -113,7 +141,16 @@ export class VidaEngine {
 
   private movimiento = window.matchMedia(REDUCED_MOTION_QUERY);
   private marQuieto = false;
+  private marT = 0;
   private foco: Edificio | null = null;
+
+  private barco!: VidaBarco;
+  private navegando = false;
+  private teclas = new Set<string>();
+  private islaCercana: Isla | null = null;
+  private islaNueva: { isla: Isla; hasta: number } | null = null;
+  private avisoClave = '';
+  private tAnterior = 0;
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -182,9 +219,11 @@ export class VidaEngine {
   reiniciarNiebla = () => {
     this.fog.fill(0);
     this.desc = {};
-    this.foco = null;
-    this.cb.onFocusChange(null);
+    this.quitarFoco();
     this.miniFogDirty = true;
+    this.islaNueva = null;
+    this.barco.volverAlInicio();
+    if (this.navegando) this.seguirBarco();
     this.islas.forEach((isla) => {
       isla.visto = false;
       isla.disipando = null;
@@ -212,6 +251,99 @@ export class VidaEngine {
     const item = this.itemMap[slugOrNull];
     if (!item) return;
     this.abrir(item);
+  }
+
+  // ---------- barco ----------
+
+  setNavegando(navegando: boolean) {
+    if (navegando === this.navegando) return;
+    this.navegando = navegando;
+    this.pararBarco();
+    if (navegando) {
+      this.quitarFoco();
+      this.seguirBarco();
+      this.camObj.dist = Math.min(this.camObj.dist, DIST_NAVEGANDO);
+    }
+    this.cb.onNavegarChange(navegando);
+  }
+
+  private pararBarco() {
+    this.teclas.clear();
+    this.barco.parar();
+  }
+
+  private seguirBarco() {
+    this.camObj.tx = this.barco.x;
+    this.camObj.tz = this.barco.z;
+  }
+
+  private leerPosicionBarco(): PosicionBarco | null {
+    try {
+      const p = JSON.parse(localStorage.getItem(K_BARCO) || 'null');
+      return [p?.x, p?.z, p?.rumbo].every(Number.isFinite) ? p : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private crearBarco() {
+    const obstaculos = this.categorias.map((c) => ({
+      x: c.posX,
+      z: c.posY,
+      r: radioOrilla(c.radio),
+    }));
+    this.barco = new VidaBarco(obstaculos, this.leerPosicionBarco());
+    this.scene.add(this.barco.grupo);
+  }
+
+  // Las teclas mueven el barco hacia ese lado de la pantalla, no según hacia dónde mire
+  private dirigirBarco() {
+    let derecha = 0;
+    let arriba = 0;
+    this.teclas.forEach((t) => {
+      derecha += TECLAS_BARCO[t][0];
+      arriba += TECLAS_BARCO[t][1];
+    });
+    const cy = Math.cos(this.yaw),
+      sy = Math.sin(this.yaw);
+    const x = derecha * cy - arriba * sy;
+    const z = -derecha * sy - arriba * cy;
+    this.barco.dirigir(derecha || arriba ? { x, z } : null);
+  }
+
+  // Punto del mar que hay bajo el puntero
+  private navegarAlPuntero() {
+    const mar = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const punto = this.raycaster.ray.intersectPlane(mar, new THREE.Vector3());
+    if (punto) this.barco.irA(punto.x, punto.z);
+  }
+
+  private animarBarco(t: number, quieto: boolean) {
+    // Al volver de otra pestaña el salto de tiempo sería enorme
+    const dt = Math.min(0.05, t - this.tAnterior);
+    this.tAnterior = t;
+    this.barco.avanzar({ dt, quieto, altura: (x, z) => this.alturaMar(x, z) });
+    if (!this.navegando) return;
+    if (this.barco.navegando) {
+      this.quitarFoco();
+      this.seguirBarco();
+    }
+    this.avisarBarco(t);
+  }
+
+  private avisarBarco(t: number) {
+    const distancia = (isla: Isla) =>
+      Math.hypot(isla.cat.posX - this.barco.x, isla.cat.posY - this.barco.z) - radioOrilla(isla.R);
+    this.islaCercana =
+      this.islas.find((isla) => isla.visto && distancia(isla) < CERCA_DE_ISLA) ?? null;
+    if (this.islaNueva && t > this.islaNueva.hasta) this.islaNueva = null;
+
+    const isla = this.islaNueva?.isla ?? this.islaCercana;
+    const nueva = this.islaNueva !== null;
+    const clave = isla ? `${isla.cat.slug}:${nueva}` : '';
+    if (clave === this.avisoClave) return;
+    this.avisoClave = clave;
+    this.cb.onAvisoBarco(isla ? { isla: isla.cat.nombre, nueva } : null);
   }
 
   // ---------- utilidades ----------
@@ -254,6 +386,7 @@ export class VidaEngine {
       for (let i = 0; i < this.fog.length; i++) s += this.fog[i] ? '1' : '0';
       localStorage.setItem(K_NIEBLA, s);
       localStorage.setItem(K_ISLAS, JSON.stringify(Object.keys(this.desc)));
+      localStorage.setItem(K_BARCO, JSON.stringify(this.barco.posicion));
     } catch {
       /* ignorar */
     }
@@ -336,6 +469,7 @@ export class VidaEngine {
     this.categorias.forEach((c) => this.islas.push(this.crearIsla(c)));
     this.conex = new T.Group();
     this.scene.add(this.conex);
+    this.crearBarco();
 
     this.medir();
   }
@@ -749,6 +883,12 @@ export class VidaEngine {
     this.on(cv, 'touchend', onUp as EventListener);
     this.on(cv, 'wheel', onWheel as EventListener, { passive: false });
     this.on(cv, 'keydown', this.onTecla as EventListener);
+    this.on(window, 'keyup', this.onSoltarTecla as EventListener);
+    // Si el foco se va con una tecla pulsada, su "keyup" puede no llegar nunca
+    this.on(cv, 'blur', () => {
+      this.teclas.clear();
+      this.dirigirBarco();
+    });
     this.on(window, 'resize', () => this.medir());
 
     if (mini) {
@@ -762,6 +902,10 @@ export class VidaEngine {
         const ix = Math.floor(fx * N);
         const iy = Math.floor(fy * N);
         if (this.nieblaActiva && !this.fog[iy * N + ix]) return;
+        if (this.navegando) {
+          this.barco.irA(wx, wz);
+          return;
+        }
         this.camObj.tx = wx;
         this.camObj.tz = wz;
       };
@@ -790,6 +934,13 @@ export class VidaEngine {
 
   private onTecla = (e: KeyboardEvent) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tecla = e.key.toLowerCase();
+    if (this.navegando && tecla in TECLAS_BARCO) {
+      this.teclas.add(tecla);
+      this.dirigirBarco();
+      e.preventDefault();
+      return;
+    }
     const paso = 40;
     switch (e.key) {
       case 'ArrowLeft':
@@ -819,6 +970,10 @@ export class VidaEngine {
       case 'P':
         this.moverFoco(-1);
         break;
+      case 'b':
+      case 'B':
+        if (!e.repeat) this.setNavegando(!this.navegando);
+        break;
       case 'Enter':
       case ' ':
         this.activarFoco();
@@ -829,9 +984,15 @@ export class VidaEngine {
     e.preventDefault();
   };
 
-  // Lo mismo que se puede pulsar con el ratón: ítems de islas ya descubiertas y la biblioteca
+  private onSoltarTecla = (e: KeyboardEvent) => {
+    if (this.teclas.delete(e.key.toLowerCase())) this.dirigirBarco();
+  };
+
+  // Lo mismo que se puede pulsar con el ratón: ítems de islas ya descubiertas y la biblioteca.
+  // Con el barco junto a una isla, solo los de esa isla.
   private estructurasVisibles() {
-    return this.islas
+    const islas = this.navegando && this.islaCercana ? [this.islaCercana] : this.islas;
+    return islas
       .filter((isla) => isla.visto)
       .flatMap((isla) =>
         isla.edificios.filter(
@@ -847,6 +1008,7 @@ export class VidaEngine {
     if (actual < 0) this.foco = lista[delta > 0 ? 0 : lista.length - 1];
     else this.foco = lista[(actual + delta + lista.length) % lista.length];
 
+    this.pararBarco();
     const { mesh } = this.foco;
     const isla = mesh.userData.isla as Isla;
     this.camObj.tx = isla.group.position.x + mesh.position.x;
@@ -857,15 +1019,25 @@ export class VidaEngine {
     this.cb.onFocusChange(this.infoEstructura(this.foco));
   }
 
-  private activarFoco() {
+  private quitarFoco() {
     if (!this.foco) return;
-    if (this.foco.item.slug === '__lecturas') {
-      this.cb.onSelectPortal();
-      this.limpiarConex();
-      this.resaltar(null);
-      return;
-    }
-    this.abrir(this.foco.item as VidaItem);
+    this.foco = null;
+    this.quitarMarca();
+    this.cb.onFocusChange(null);
+  }
+
+  private abrirPortal() {
+    this.pararBarco();
+    this.cb.onSelectPortal();
+    this.limpiarConex();
+    this.resaltar(null);
+  }
+
+  private activarFoco() {
+    // Junto a una isla, el primer Enter señala su primera estructura
+    if (!this.foco && this.navegando && this.islaCercana) this.moverFoco(1);
+    else if (this.foco?.item.slug === '__lecturas') this.abrirPortal();
+    else if (this.foco) this.abrir(this.foco.item as VidaItem);
   }
 
   private infoEstructura(e: Edificio): VidaHoverInfo {
@@ -918,17 +1090,19 @@ export class VidaEngine {
 
   private clic() {
     const o = this.rayo();
-    if (!o) return;
+    if (!o) {
+      if (this.navegando) this.navegarAlPuntero();
+      return;
+    }
     if (o.userData.portal) {
-      this.cb.onSelectPortal();
-      this.limpiarConex();
-      this.resaltar(null);
+      this.abrirPortal();
       return;
     }
     this.abrir(o.userData.item as VidaItem);
   }
 
   private abrir(item: VidaItem) {
+    this.pararBarco();
     this.cb.onSelectItem(item);
     this.resaltar(item);
     this.dibujarConex(item);
@@ -1061,6 +1235,9 @@ export class VidaEngine {
         nuevas = true;
         isla.edificios.forEach((e) => (e.mesh.visible = true));
         isla.disipando = 0.0001;
+        if (this.navegando) {
+          this.islaNueva = { isla, hasta: this.reloj.elapsedTime + AVISO_NUEVA_S };
+        }
       }
     });
     if (nuevas) {
@@ -1144,6 +1321,24 @@ export class VidaEngine {
     ctx.arc(cx, cy, 3, 0, Math.PI * 2);
     ctx.fillStyle = '#d9cb04';
     ctx.fill();
+    this.pintarBarcoMini(ctx, px(this.barco.x), pz(this.barco.z));
+  }
+
+  private pintarBarcoMini(ctx: CanvasRenderingContext2D, x: number, y: number) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-this.barco.rumbo);
+    ctx.beginPath();
+    ctx.moveTo(0, 13);
+    ctx.lineTo(8, -9);
+    ctx.lineTo(-8, -9);
+    ctx.closePath();
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.strokeStyle = '#04101a';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
   }
 
   // ---------- bucle ----------
@@ -1168,6 +1363,7 @@ export class VidaEngine {
     this.camera.lookAt(this.cam.tx, 0, this.cam.tz);
 
     this.animarMar(t, quieto);
+    this.animarBarco(t, quieto);
     this.tick++;
     // Sin recomputeVertexNormals(): el material del mar usa flatShading, que three.js
     // resuelve en el fragment shader a partir de derivadas de pantalla (dFdx/dFdy) y
@@ -1208,17 +1404,24 @@ export class VidaEngine {
   private animarMar(t: number, quieto: boolean) {
     if (quieto && this.marQuieto) return;
     this.marQuieto = quieto;
+    this.marT = t;
     const pos = this.marGeo.attributes.position,
       b = this.marBase;
     for (let i = 0; i < pos.count; i++) {
       const x = b[i * 3],
         z = b[i * 3 + 2];
-      pos.array[i * 3 + 1] =
-        Math.sin(x * 0.035 + t * 0.9) * 1.5 +
-        Math.sin(z * 0.052 - t * 1.15) * 1.1 +
-        Math.sin((x + z) * 0.017 + t * 0.5) * 1.6;
+      pos.array[i * 3 + 1] = this.alturaMar(x, z);
     }
     pos.needsUpdate = true;
+  }
+
+  private alturaMar(x: number, z: number) {
+    const t = this.marT;
+    return (
+      Math.sin(x * 0.035 + t * 0.9) * 1.5 +
+      Math.sin(z * 0.052 - t * 1.15) * 1.1 +
+      Math.sin((x + z) * 0.017 + t * 0.5) * 1.6
+    );
   }
 
   private animarIslas(quieto: boolean) {
