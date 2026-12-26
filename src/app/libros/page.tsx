@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import styles from './libros.module.css';
+import LibroPortada from './LibroPortada';
 import { fetchVidaLibros, VidaLibro, VidaLibrosResumen } from '../utils/vidaApi';
 
 interface LibroConMeta extends VidaLibro {
@@ -162,11 +163,8 @@ const LibrosPage = () => {
                     <span className={styles.grupoCuenta}>{grupo.cuenta}</span>
                   </div>
                   {grupo.libros.map((libro, i) => (
-                    <div key={i} className={styles.libro}>
-                      <div
-                        className={styles.libroSpine}
-                        style={{ background: libro.color || '#7a6a4a' }}
-                      />
+                    <div key={`${libro.titulo}-${libro.autor}-${i}`} className={styles.libro}>
+                      <LibroPortada libro={libro} />
                       <div className={styles.libroText}>
                         <span className={styles.libroTitulo}>{libro.titulo}</span>
                         <span className={styles.libroMeta}>{libro.meta}</span>

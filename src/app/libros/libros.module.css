@@ -244,6 +244,13 @@
   flex: 0 0 6px;
   border-radius: 3px;
 }
+.libroPortada {
+  flex: 0 0 48px;
+  width: 48px;
+  height: 72px;
+  border-radius: 3px;
+  object-fit: cover;
+}
 .libroText {
   display: flex;
   flex-direction: column;

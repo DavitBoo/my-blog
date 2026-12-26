@@ -80,6 +80,7 @@ export interface VidaLibro {
   genero: string | null;
   nota: string | null;
   color: string | null;
+  portadaUrl?: string | null;
 }
 
 export interface VidaLibrosResumen {
