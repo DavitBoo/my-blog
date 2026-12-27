@@ -1,0 +1,423 @@
+/* ---------- baldas ---------- */
+
+.estanteria {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+
+.placa {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-bottom: 10px;
+}
+.placaAnio {
+  margin: 0;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 20px;
+  font-weight: 600;
+  color: #e2f5fa;
+}
+.placaCuenta {
+  font-size: 11px;
+  color: #7fb8cd;
+}
+
+/* El fondo se repite cada --fila: así cada renglón de libros tiene su propia tabla */
+.balda {
+  --fila: 236px;
+  --tabla: 16px;
+  list-style: none;
+  margin: 0;
+  padding: 0 18px;
+  display: flex;
+  flex-wrap: wrap;
+  border-radius: 6px;
+  border-inline: 10px solid #4a3220;
+  background-color: #1a120c;
+  background-image: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.55) 0,
+    rgba(0, 0, 0, 0) 60px,
+    rgba(0, 0, 0, 0) calc(100% - var(--tabla)),
+    #8a603a calc(100% - var(--tabla)),
+    #6b4728 calc(100% - var(--tabla) + 3px),
+    #4a3220 100%
+  );
+  background-size: 100% var(--fila);
+}
+
+.hueco {
+  height: var(--fila);
+  margin: 0 1px 0 0;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 0 var(--tabla);
+}
+
+/* El botón no se mueve: solo lo hace su contenido, para que el puntero no lo pierda */
+.libro {
+  position: relative;
+  width: var(--grosor);
+  height: var(--alto);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.libro:hover,
+.libro:focus-visible {
+  z-index: 2;
+}
+.libro:focus-visible {
+  outline: 2px solid #d9cb04;
+  outline-offset: 3px;
+}
+.libroFuera {
+  opacity: 0;
+}
+
+.volumen {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+  transform-style: preserve-3d;
+  transform: perspective(800px);
+  transition: transform 0.35s cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+.libro:hover .volumen,
+.libro:focus-visible .volumen {
+  transform: perspective(800px) translate3d(-10px, 4px, 90px) rotateY(-38deg);
+}
+
+.lomo,
+.caraLomo {
+  background:
+    linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.45),
+      rgba(255, 255, 255, 0.16) 28%,
+      rgba(0, 0, 0, 0) 60%,
+      rgba(0, 0, 0, 0.4)
+    ),
+    linear-gradient(
+      180deg,
+      transparent 9px,
+      var(--tinta) 9px 10px,
+      transparent 10px calc(100% - 10px),
+      var(--tinta) calc(100% - 10px) calc(100% - 9px),
+      transparent calc(100% - 9px)
+    ),
+    var(--color);
+}
+.lomo {
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+}
+
+/* Texto escrito en horizontal y girado: así funciona el recorte a dos líneas */
+.lomoTexto {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--alto) - 34px);
+  max-height: calc(var(--grosor) - 4px);
+  transform: translate(-50%, -50%) rotate(90deg);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-align: center;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: 0.02em;
+  color: var(--tinta);
+}
+
+/* La tapa solo se ve al sacar el libro */
+.tapa {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  width: calc(var(--alto) * 0.66);
+  height: 100%;
+  transform-origin: left center;
+  transform: rotateY(90deg);
+  visibility: hidden;
+  transition: visibility 0s 0.35s;
+}
+.libro:hover .tapa,
+.libro:focus-visible .tapa {
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.tapa,
+.caraPortada {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12% 10%;
+  text-align: left;
+  color: var(--tinta);
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.35), transparent 9%), var(--color);
+}
+.cubiertaTitulo {
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.cubiertaAutor {
+  font-size: 9px;
+}
+.cubiertaImagen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+}
+
+/* ---------- ficha ---------- */
+
+.ficha {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  background: transparent;
+  color: #e2f5fa;
+}
+.ficha::backdrop {
+  background: rgba(3, 12, 18, 0.95);
+  animation: aparecer 0.35s ease both;
+}
+.fichaCerrando::backdrop,
+.fichaCerrando .fichaTexto {
+  opacity: 0;
+  animation: none;
+  transition: opacity 0.35s ease;
+}
+
+.fichaInterior {
+  min-height: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: 40px 24px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 48px;
+  pointer-events: none;
+}
+.fichaInterior > * {
+  pointer-events: auto;
+}
+
+.visor {
+  display: grid;
+  place-items: center;
+  padding: 20px 0;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
+}
+.visor:active {
+  cursor: grabbing;
+}
+
+/* --k: cuánto crece el libro respecto a su tamaño en la balda */
+.escena {
+  --k: 2;
+  --h: calc(var(--alto) * var(--k));
+  --w: calc(var(--h) * 0.66);
+  --g: calc(var(--grosor) * var(--k));
+  width: var(--w);
+  height: var(--h);
+  perspective: 1500px;
+}
+.cuerpo {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+}
+.cara {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  backface-visibility: hidden;
+}
+.caraPortada,
+.caraTrasera {
+  width: var(--w);
+  height: var(--h);
+  margin: calc(var(--h) / -2) 0 0 calc(var(--w) / -2);
+}
+.caraPortada {
+  transform: translateZ(calc(var(--g) / 2));
+}
+.caraPortada .cubiertaTitulo {
+  font-size: 24px;
+}
+.caraPortada .cubiertaAutor {
+  font-size: 14px;
+}
+.caraTrasera {
+  background: linear-gradient(270deg, rgba(0, 0, 0, 0.35), transparent 9%), var(--color);
+  transform: rotateY(180deg) translateZ(calc(var(--g) / 2));
+}
+.caraLomo,
+.caraCanto {
+  width: var(--g);
+  height: var(--h);
+  margin: calc(var(--h) / -2) 0 0 calc(var(--g) / -2);
+}
+.caraLomo {
+  transform: rotateY(-90deg) translateZ(calc(var(--w) / 2));
+}
+.caraLomo .lomoTexto {
+  width: calc(var(--h) - 68px);
+  max-height: calc(var(--g) - 8px);
+  font-size: 21px;
+}
+.caraCanto {
+  background: repeating-linear-gradient(90deg, #efe6d0 0 2px, #cfc4a8 2px 3px);
+  transform: rotateY(90deg) translateZ(calc(var(--w) / 2 - 4px));
+}
+.caraArriba,
+.caraAbajo {
+  width: var(--w);
+  height: var(--g);
+  margin: calc(var(--g) / -2) 0 0 calc(var(--w) / -2);
+  background: repeating-linear-gradient(180deg, #efe6d0 0 2px, #cfc4a8 2px 3px);
+}
+.caraArriba {
+  transform: rotateX(90deg) translateZ(calc(var(--h) / 2 - 3px));
+}
+.caraAbajo {
+  transform: rotateX(-90deg) translateZ(calc(var(--h) / 2 - 3px));
+}
+
+.fichaTexto {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: aparecer 0.4s 0.2s ease both;
+}
+.fichaAnio {
+  font-family: 'Montserrat', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: #d9cb04;
+}
+.fichaTitulo {
+  margin: 0;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: #f2ead4;
+  overflow-wrap: anywhere;
+}
+.fichaMeta {
+  font-size: 13.5px;
+  color: #b3a687;
+}
+.fichaNota {
+  margin: 6px 0 0;
+  padding-left: 14px;
+  border-left: 2px solid #d9cb04;
+  font-size: 15px;
+  line-height: 1.65;
+  color: #cfe9f2;
+  white-space: pre-line;
+}
+.fichaBotones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  font-size: 12px;
+  color: #7fb8cd;
+}
+.fichaBotones button {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid rgba(114, 198, 221, 0.35);
+  border-radius: 6px;
+  background: rgba(6, 22, 31, 0.8);
+  color: #e2f5fa;
+  font-family: 'Montserrat', sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.fichaBotones button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.fichaBotones button:focus-visible {
+  outline: 2px solid #d9cb04;
+  outline-offset: 2px;
+}
+.fichaBotones .fichaCerrar {
+  border-color: #d9cb04;
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 720px) {
+  .balda {
+    padding: 0 8px;
+    border-inline-width: 6px;
+  }
+  .fichaInterior {
+    grid-template-columns: 1fr;
+    align-content: center;
+    gap: 20px;
+    padding: 24px;
+  }
+  .escena {
+    --k: 1.5;
+  }
+  .caraLomo .lomoTexto {
+    font-size: 16px;
+  }
+  .fichaTitulo {
+    font-size: 23px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .volumen,
+  .tapa {
+    transition: none;
+  }
+  .fichaTexto,
+  .ficha::backdrop {
+    animation: none;
+  }
+}

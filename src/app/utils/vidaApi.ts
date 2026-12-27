@@ -81,6 +81,7 @@ export interface VidaLibro {
   nota: string | null;
   color: string | null;
   portadaUrl?: string | null;
+  paginas?: number | null;
 }
 
 export interface VidaLibrosResumen {

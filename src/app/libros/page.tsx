@@ -3,45 +3,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import styles from './libros.module.css';
-import LibroPortada from './LibroPortada';
+import Estanteria from './Estanteria';
+import ListaLibros from './ListaLibros';
+import { agruparLibros } from './agruparLibros';
 import { fetchVidaLibros, VidaLibro, VidaLibrosResumen } from '../utils/vidaApi';
-
-interface LibroConMeta extends VidaLibro {
-  meta: string;
-  mostrarNota: boolean;
-}
-
-interface Grupo {
-  titulo: string;
-  cuenta: string;
-  libros: LibroConMeta[];
-}
 
 const RESUMEN_VACIO: VidaLibrosResumen = { total: 0, esteAnio: 0, cifra: '' };
 
-const agrupar = (libros: VidaLibro[]): Grupo[] => {
-  const mapa = new Map<number, VidaLibro[]>();
-  libros.forEach((l) => {
-    if (!mapa.has(l.anioLectura)) mapa.set(l.anioLectura, []);
-    mapa.get(l.anioLectura)!.push(l);
-  });
-  const anios = Array.from(mapa.keys()).sort((a, b) => b - a);
-  return anios.map((anio) => {
-    const items = mapa
-      .get(anio)!
-      .slice()
-      .sort((a, b) => a.titulo.localeCompare(b.titulo));
-    return {
-      titulo: String(anio),
-      cuenta: items.length === 1 ? '1 libro' : `${items.length} libros`,
-      libros: items.map((l) => ({
-        ...l,
-        meta: [l.autor, l.genero].filter(Boolean).join(' · '),
-        mostrarNota: !!l.nota,
-      })),
-    };
-  });
-};
+type Vista = 'estanteria' | 'lista';
+const VISTAS: { id: Vista; nombre: string }[] = [
+  { id: 'estanteria', nombre: 'Estantería' },
+  { id: 'lista', nombre: 'Lista' },
+];
+const K_VISTA = 'libros:vista:v1';
 
 const LibrosPage = () => {
   const [libros, setLibros] = useState<VidaLibro[]>([]);
@@ -49,6 +23,24 @@ const LibrosPage = () => {
   const [cargando, setCargando] = useState(true);
   const [busqueda, setBusqueda] = useState('');
   const [genero, setGenero] = useState('Todos');
+  const [vista, setVista] = useState<Vista>('estanteria');
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(K_VISTA) === 'lista') setVista('lista');
+    } catch {
+      /* sin almacenamiento: se queda la estantería */
+    }
+  }, []);
+
+  const cambiarVista = (nueva: Vista) => {
+    setVista(nueva);
+    try {
+      localStorage.setItem(K_VISTA, nueva);
+    } catch {
+      /* ignorar */
+    }
+  };
 
   useEffect(() => {
     let vivo = true;
@@ -81,7 +73,7 @@ const LibrosPage = () => {
     });
   }, [libros, busqueda, genero]);
 
-  const grupos = useMemo(() => agrupar(filtrados), [filtrados]);
+  const grupos = useMemo(() => agruparLibros(filtrados), [filtrados]);
   const sinResultados = !cargando && filtrados.length === 0;
   const limpiarFiltros = () => {
     setBusqueda('');
@@ -98,7 +90,9 @@ const LibrosPage = () => {
         <div className={styles.heading}>
           <span className={styles.eyebrow}>Lecturas</span>
           <h1 className={styles.title}>La biblioteca</h1>
-          <p className={styles.subtitle}>Todo lo leído, sin islas ni escenas: solo la lista.</p>
+          <p className={styles.subtitle}>
+            Todo lo leído, año a año. Saca un libro de la balda para verlo de cerca.
+          </p>
         </div>
 
         {cargando ? (
@@ -141,8 +135,22 @@ const LibrosPage = () => {
                   </button>
                 ))}
               </div>
-              <div className={styles.contador}>
-                {filtrados.length} de {libros.length} libros
+              <div className={styles.barra}>
+                <span className={styles.contador}>
+                  {filtrados.length} de {libros.length} libros
+                </span>
+                <div className={styles.vistas} role="group" aria-label="Cómo ver los libros">
+                  {VISTAS.map(({ id, nombre }) => (
+                    <button
+                      key={id}
+                      onClick={() => cambiarVista(id)}
+                      aria-pressed={vista === id}
+                      className={`${styles.pill} ${vista === id ? styles.pillActive : ''}`}
+                    >
+                      {nombre}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -155,28 +163,7 @@ const LibrosPage = () => {
               </div>
             )}
 
-            <div className={styles.grupos}>
-              {grupos.map((grupo) => (
-                <div key={grupo.titulo} className={styles.grupo}>
-                  <div className={styles.grupoHeader}>
-                    <span className={styles.grupoTitulo}>{grupo.titulo}</span>
-                    <span className={styles.grupoCuenta}>{grupo.cuenta}</span>
-                  </div>
-                  {grupo.libros.map((libro, i) => (
-                    <div key={`${libro.titulo}-${libro.autor}-${i}`} className={styles.libro}>
-                      <LibroPortada libro={libro} />
-                      <div className={styles.libroText}>
-                        <span className={styles.libroTitulo}>{libro.titulo}</span>
-                        <span className={styles.libroMeta}>{libro.meta}</span>
-                        {libro.mostrarNota && (
-                          <span className={styles.libroNota}>{libro.nota}</span>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
+            {vista === 'lista' ? <ListaLibros grupos={grupos} /> : <Estanteria grupos={grupos} />}
           </div>
         )}
       </div>

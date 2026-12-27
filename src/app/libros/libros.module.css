@@ -180,6 +180,17 @@
   background: #d9cb04;
   color: #1a1508;
 }
+.barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.vistas {
+  display: flex;
+  gap: 8px;
+}
 .contador {
   font-size: 11.5px;
   color: #7fb8cd;
