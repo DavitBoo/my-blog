@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import 'katex/dist/katex.min.css';
 import Carousel from './Carousel';
-import { ProcessedCarousel } from '@/app/utils/processPostContent';
+import type { ProcessedCarousel } from '@/app/utils/processPostContent';
 
 interface ProcessedContentProps {
   html: string;

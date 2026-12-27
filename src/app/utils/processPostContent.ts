@@ -1,4 +1,5 @@
 import type { TocHeading } from '@/app/components/TableOfContents';
+import { renderMath } from './renderMath';
 
 export interface ProcessedCarousel {
   id: string;
@@ -119,5 +120,6 @@ function injectHeadingIds(html: string): { html: string; headings: TocHeading[] 
 export function processPostContent(html: string): ProcessedPostContent {
   const { html: withoutCarousels, carousels } = extractCarousels(html);
   const { html: withHeadingIds, headings } = injectHeadingIds(withoutCarousels);
-  return { html: withHeadingIds, carousels, headings };
+  // Al final, para que el marcado de KaTeX no acabe en la tabla de contenidos ni en los anclajes
+  return { html: renderMath(withHeadingIds), carousels, headings };
 }

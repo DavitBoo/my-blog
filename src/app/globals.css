@@ -553,6 +553,13 @@ li {
   margin-bottom: 0rem;
 }
 
+/* Las fórmulas largas se desplazan dentro de su línea en vez de ensanchar la página */
+.article-content .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25rem 0;
+}
+
 /* blockquote (citas) */
 .article-content blockquote {
   position: relative;
